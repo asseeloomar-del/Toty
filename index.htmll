@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Love you toty</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: #090b10;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-family: system-ui, -apple-system, sans-serif;
+    padding: 16px;
+  }
+  .card {
+    width: 100%;
+    max-width: 420px;
+    background: #121621;
+    border: 1px solid #232a3d;
+    border-radius: 18px;
+    padding: 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: #9aa4b8;
+  }
+  button {
+    background: #ff5ca126;
+    color: #ffd6e8;
+    border: 1px solid #ff7cb566;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 12px;
+    background: #0b0d13;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <span>for toty</span>
+      <button id="replay">Replay</button>
+    </div>
+    <canvas id="c" width="400" height="500"></canvas>
+  </div>
+
+<script>
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const W = c.width, H = c.height;
+let dots = [], start = 0, raf;
+
+function diamond(x, y, r, color, a = 1) {
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r, y);
+  ctx.lineTo(x, y + r);
+  ctx.lineTo(x - r, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function buildDots() {
+  const list = [];
+  const blooms = [
+    { x: 115, y: 175, r: 24 },
+    { x: 165, y: 125, r: 28 },
+    { x: 205, y: 100, r: 30 },
+    { x: 248, y: 125, r: 28 },
+    { x: 295, y: 175, r: 24 }
+  ];
+
+  // Stems
+  blooms.forEach((b, i) => {
+    for (let t = 0; t <= 1; t += 0.05) {
+      const x = b.x + (200 - b.x) * (t * t);
+      const y = b.y + 16 + (320 - (b.y + 16)) * t;
+      list.push({
+        tx: x, ty: y, r: 3,
+        color: t > 0.8 ? '#ffd66b' : '#2ecc71',
+        delay: 150 + t * 650 + i * 80
+      });
+    }
+    // Blooms
+    for (let dx = -b.r; dx <= b.r; dx += 6) {
+      for (let dy = -b.r; dy <= b.r; dy += 6) {
+        if ((dx * dx) / (b.r * b.r) + (dy * dy) / (b.r * b.r * 1.15) <= 1) {
+          list.push({
+            tx: b.x + dx, ty: b.y + dy, r: 3.3,
+            color: dy < -6 && Math.random() > 0.5 ? '#ffd6e8' : '#ff4d94',
+            delay: 650 + i * 110 + Math.random() * 260
+          });
+        }
+      }
+    }
+  });
+
+  // Text "Love you toty" in diamonds
+  const off = document.createElement('canvas');
+  off.width = W; off.height = 80;
+  const octx = off.getContext('2d');
+  octx.fillStyle = '#000'; octx.fillRect(0, 0, W, 80);
+  octx.fillStyle = '#fff';
+  octx.font = 'bold 42px system-ui, sans-serif';
+  octx.textAlign = 'center';
+  octx.textBaseline = 'middle';
+  octx.fillText('Love you toty', W / 2, 40);
+  const img = octx.getImageData(0, 0, W, 80).data;
+
+  for (let y = 0; y < 80; y += 4) {
+    for (let x = 0; x < W; x += 4) {
+      if (img[(y * W + x) * 4] > 140) {
+        list.push({
+          tx: x, ty: 380 + y, r: 2.1,
+          color: Math.random() > 0.65 ? '#ffe3f0' : '#ff66a8',
+          delay: 1450 + (x / W) * 700
+        });
+      }
+    }
+  }
+
+  return list.map(d => ({
+    ...d,
+    sx: W / 2 + (Math.random() - 0.5) * 260,
+    sy: H + 30,
+    phase: Math.random() * 6.28
+  }));
+}
+
+function run() {
+  cancelAnimationFrame(raf);
+  dots = buildDots();
+  start = performance.now();
+  const loop = (now) => {
+    const t = now - start;
+    ctx.clearRect(0, 0, W, H);
+    for (const d of dots) {
+      if (t < d.delay) continue;
+      const p = Math.min(1, (t - d.delay) / 650);
+      const e = 1 - Math.pow(1 - p, 3);
+      const x = d.sx + (d.tx - d.sx) * e;
+      const y = d.sy + (d.ty - d.sy) * e + (p >= 1 ? Math.sin(now * 0.003 + d.phase) * 1.2 : 0);
+      diamond(x, y, d.r, d.color, 0.35 + 0.65 * e);
+    }
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+}
+
+document.getElementById('replay').onclick = run;
+run();
+</script>
+</body>
+</html>
