@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Love you toty 🌷</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #07080c;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #scene {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .hud {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .badge {
+    background: rgba(20, 23, 33, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(8px);
+    padding: 7px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #d7dce8;
+    letter-spacing: 0.3px;
+  }
+  .replay {
+    pointer-events: auto;
+    background: rgba(255, 110, 168, 0.18);
+    border: 1px solid rgba(255, 145, 192, 0.45);
+    color: #ffd9ea;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+  }
+  .caption {
+    position: fixed;
+    bottom: 24px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    pointer-events: none;
+    z-index: 10;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.9s ease, transform 0.9s ease;
+  }
+  .caption.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .caption .sub {
+    display: inline-block;
+    background: rgba(15, 17, 25, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    color: #f3d7e6;
+  }
+</style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div class="hud">
+    <div class="badge">tulip.py · 3D voxels</div>
+    <button class="replay" id="replay">↻ Replay</button>
+  </div>
+
+  <div class="caption" id="caption">
+    <div class="sub">You’ve got this, Toty 🌷</div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const canvas = document.getElementById('scene');
+    const caption = document.getElementById('caption');
+    const replayBtn = document.getElementById('replay');
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07080c);
+    scene.fog = new THREE.FogExp2(0x07080c, 0.018);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 200);
+    function updateCameraDistance() {
+      const aspect = window.innerWidth / window.innerHeight;
+      camera.position.set(0, 4.5, aspect < 0.7 ? 42 : 33);
+      camera.lookAt(0, 1.2, 0);
+    }
+    updateCameraDistance();
+
+    // Lighting matching dark voxel studio look
+    const ambient = new THREE.AmbientLight(0xffe8f2, 0.95);
+    scene.add(ambient);
+
+    const keyLight = new THREE.DirectionalLight(0xfff3e6, 2.1);
+    keyLight.position.set(14, 24, 18);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xff7eb6, 1.35);
+    rimLight.position.set(-18, 10, -14);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.PointLight(0xffd28a, 1.2, 60);
+    fillLight.position.set(0, -6, 12);
+    scene.add(fillLight);
+
+    const root = new THREE.Group();
+    scene.add(root);
+
+    // Deterministic seeded PRNG for consistent voxel layout
+    let seed = 4219;
+    function rand() {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    }
+
+    const voxels = [];
+    const voxelSize = 0.56;
+
+    function addVoxel(x, y, z, hexColor, delay, startOffset = null, scale = 1, kind = 'bouquet') {
+      const sx = startOffset ? startOffset[0] : (rand() - 0.5) * 26;
+      const sy = startOffset ? startOffset[1] : -18 - rand() * 14;
+      const sz = startOffset ? startOffset[2] : (rand() - 0.5) * 26;
+      voxels.push({
+        tx: x, ty: y, tz: z,
+        sx, sy, sz,
+        color: new THREE.Color(hexColor),
+        delay,
+        dur: 0.75 + rand() * 0.45,
+        scale,
+        kind,
+        phase: rand() * Math.PI * 2
+      });
+    }
+
+    function buildBouquet() {
+      // 1. Wrapping cone / paper voxels (bottom-up build like video)
+      const wrapLayers = 14;
+      for (let ly = 0; ly < wrapLayers; ly++) {
+        const t = ly / (wrapLayers - 1);
+        const y = -8.5 + ly * 0.62;
+        const radius = 1.1 + t * 5.2;
+        const count = Math.floor(14 + t * 34);
+        for (let i = 0; i < count; i++) {
+          const angle = (i / count) * Math.PI * 2 + (ly % 2) * 0.14;
+          const jitter = (rand() - 0.5) * 0.35;
+          const r = radius + jitter;
+          const x = Math.cos(angle) * r;
+          const z = Math.sin(angle) * r * 0.72;
+          // Slight fold/flute on front & back
+          const fold = Math.sin(angle * 5) * 0.35;
+          const palette = [0xf2dfc4, 0xe3c39b, 0xd1a778, 0xfff3e0];
+          const col = palette[Math.floor(rand() * palette.length)];
+          addVoxel(x, y + fold * 0.25, z, col, 0.05 + t * 0.9 + rand() * 0.25, null, 0.96);
+        }
+      }
+
+      // 2. Green stems & leaves
+      const blooms = [
+        { x: 0,    y: 7.2, z: 0.2,  r: 2.35 },
+        { x: -3.2, y: 6.1, z: 0.9,  r: 2.05 },
+        { x: 3.3,  y: 6.0, z: 0.7,  r: 2.05 },
+        { x: -1.8, y: 8.3, z: -1.3, r: 2.1  },
+        { x: 2.0,  y: 8.1, z: -1.2, r: 2.1  },
+        { x: -4.9, y: 4.5, z: -0.6, r: 1.85 },
+        { x: 4.8,  y: 4.6, z: -0.5, r: 1.85 },
+        { x: 0.2,  y: 4.9, z: 2.3,  r: 1.95 }
+      ];
+
+      blooms.forEach((b, idx) => {
+        const steps = 16;
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const y = -4.5 + u * (b.y + 4.2);
+          const curve = Math.sin(u * Math.PI) * 0.6;
+          const x = b.x * (0.25 + 0.75 * u) + curve * (b.x >= 0 ? 0.25 : -0.25);
+          const z = b.z * (0.25 + 0.75 * u);
+          const stemCol = u > 0.82 ? 0x67d98c : (rand() > 0.45 ? 0x2ca85c : 0x1e7d44);
+          addVoxel(x, y, z, stemCol, 0.75 + u * 0.85 + idx * 0.08, null, 0.92);
+        }
+
+        // Leaves along stems
+        for (let l = 0; l < 6; l++) {
+          const dir = l % 2 === 0 ? 1 : -1;
+          const ly = -1.2 + l * 1.15;
+          for (let k = 0; k < 3; k++) {
+            addVoxel(
+              b.x * 0.55 + dir * (1.2 + k * 0.55),
+              ly + k * 0.35,
+              b.z * 0.55,
+              k === 2 ? 0x6de396 : 0x2aa159,
+              1.1 + l * 0.12,
+              null,
+              0.85
+            );
+          }
+        }
+
+        // 3. Tulip bloom voxel clusters
+        const grid = 5;
+        for (let gx = -grid; gx <= grid; gx++) {
+          for (let gy = -grid; gy <= grid; gy++) {
+            for (let gz = -grid; gz <= grid; gz++) {
+              const nx = gx / grid;
+              const ny = gy / grid;
+              const nz = gz / grid;
+              const dist = nx * nx + ny * ny * 0.9 + nz * nz;
+              if (dist <= 1.0 && dist >= 0.22 && ny > -0.65) {
+                const isHighlight = ny > 0.25 && (nz > 0.1 || rand() > 0.68);
+                const col = isHighlight
+                  ? (rand() > 0.5 ? 0xffb3d6 : 0xffe3f0)
+                  : (rand() > 0.45 ? 0xf24b93 : 0xd42c76);
+                addVoxel(
+                  b.x + gx * (b.r / grid) * 0.95,
+                  b.y + gy * (b.r / grid) * 1.05,
+                  b.z + gz * (b.r / grid) * 0.95,
+                  col,
+                  1.55 + idx * 0.14 + (1 - ny) * 0.35,
+                  null,
+                  0.98
+                );
+              }
+            }
+          }
+        }
+      });
+
+      // 4. Pink ribbon bow on the front of the wrap
+      const bowY = -3.8;
+      for (let i = -5; i <= 5; i++) {
+        addVoxel(i * 0.48, bowY, 3.3, 0xff77b5, 2.0 + Math.abs(i) * 0.05, null, 0.9);
+      }
+      for (let side of [-1, 1]) {
+        for (let a = 0; a < 8; a++) {
+          const ang = (a / 7) * Math.PI * 1.3;
+          addVoxel(
+            side * (0.9 + Math.cos(ang) * 1.35),
+            bowY + Math.sin(ang) * 1.05,
+            3.45,
+            a % 2 === 0 ? 0xff94c5 : 0xe84d92,
+            2.15 + a * 0.04,
+            null,
+            0.88
+          );
+        }
+        for (let t = 0; t < 5; t++) {
+          addVoxel(
+            side * (0.6 + t * 0.36),
+            bowY - 0.5 - t * 0.52,
+            3.35,
+            0xf062a2,
+            2.3 + t * 0.05,
+            null,
+            0.82
+          );
+        }
+      }
+
+      // 5. Floating sparkle voxels around the bouquet
+      for (let i = 0; i < 65; i++) {
+        const ang = rand() * Math.PI * 2;
+        const rad = 5.5 + rand() * 5.5;
+        addVoxel(
+          Math.cos(ang) * rad,
+          -4 + rand() * 14,
+          Math.sin(ang) * rad * 0.75,
+          rand() > 0.5 ? 0xffb3d6 : 0xffe29a,
+          1.4 + rand() * 1.8,
+          null,
+          0.42,
+          'spark'
+        );
+      }
+
+      // 6. "Love you toty" rendered with voxel blocks below bouquet
+      const txtCanvas = document.createElement('canvas');
+      txtCanvas.width = 420;
+      txtCanvas.height = 68;
+      const tctx = txtCanvas.getContext('2d');
+      tctx.fillStyle = '#000';
+      tctx.fillRect(0, 0, txtCanvas.width, txtCanvas.height);
+      tctx.fillStyle = '#fff';
+      tctx.font = '800 44px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      tctx.textAlign = 'center';
+      tctx.textBaseline = 'middle';
+      tctx.fillText('Love you toty', txtCanvas.width / 2, txtCanvas.height / 2);
+
+      const data = tctx.getImageData(0, 0, txtCanvas.width, txtCanvas.height).data;
+      const step = 6;
+      for (let y = 0; y < txtCanvas.height; y += step) {
+        for (let x = 0; x < txtCanvas.width; x += step) {
+          const i = (y * txtCanvas.width + x) * 4;
+          if (data[i] > 140) {
+            const vx = (x - txtCanvas.width / 2) * 0.052;
+            const vy = -12.2 - (y - txtCanvas.height / 2) * 0.052;
+            const isLight = rand() > 0.62;
+            addVoxel(
+              vx, vy, 2.2,
+              isLight ? 0xffe1ef : 0xff62a8,
+              2.55 + (x / txtCanvas.width) * 1.0,
+              [vx * 1.4, -24, 10],
+              0.54,
+              'text'
+            );
+          }
+        }
+      }
+    }
+
+    buildBouquet();
+
+    const geo = new THREE.BoxGeometry(voxelSize, voxelSize, voxelSize);
+    const mat = new THREE.MeshStandardMaterial({
+      roughness: 0.42,
+      metalness: 0.08
+    });
+
+    const mesh = new THREE.InstancedMesh(geo, mat, voxels.length);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    root.add(mesh);
+
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < voxels.length; i++) {
+      mesh.setColorAt(i, voxels[i].color);
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+
+    // Touch / mouse orbit interaction
+    let isDragging = false;
+    let prevX = 0, prevY = 0;
+    let dragRotY = 0, dragRotX = 0;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      prevX = e.clientX;
+      prevY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      dragRotY += (e.clientX - prevX) * 0.008;
+      dragRotX = Math.max(-0.45, Math.min(0.45, dragRotX + (e.clientY - prevY) * 0.005));
+      prevX = e.clientX;
+      prevY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { isDragging = false; });
+
+    let startTime = performance.now();
+    function resetAnimation() {
+      seed = 4219;
+      startTime = performance.now();
+      caption.classList.remove('show');
+    }
+    replayBtn.addEventListener('click', resetAnimation);
+
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function animate(now) {
+      const elapsed = (now - startTime) / 1000;
+
+      // Gentle 3D camera-like orbit matching the reference clip
+      const autoYaw = Math.sin(elapsed * 0.35) * 0.32;
+      root.rotation.y = autoYaw + dragRotY;
+      root.rotation.x = dragRotX;
+
+      for (let i = 0; i < voxels.length; i++) {
+        const v = voxels[i];
+        const local = Math.max(0, Math.min(1, (elapsed - v.delay) / v.dur));
+        const e = easeOutCubic(local);
+
+        let x = v.sx + (v.tx - v.sx) * e;
+        let y = v.sy + (v.ty - v.sy) * e;
+        let z = v.sz + (v.tz - v.sz) * e;
+
+        if (v.kind === 'spark') {
+          y += Math.sin(elapsed * 1.6 + v.phase) * 0.55;
+        } else if (v.kind === 'bouquet' && local >= 1) {
+          y += Math.sin(elapsed * 1.8 + v.phase) * 0.06;
+        }
+
+        const s = v.scale * (local <= 0 ? 0.001 : (0.25 + 0.75 * e));
+        dummy.position.set(x, y, z);
+        dummy.scale.setScalar(s);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+
+      mesh.instanceMatrix.needsUpdate = true;
+
+      if (elapsed > 3.6) {
+        caption.classList.add('show');
+      }
+
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      updateCameraDistance();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
